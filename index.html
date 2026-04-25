@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SilverNet — Analisador de Relatórios</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@300;400;500;600&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+<style>
+:root {
+  --red:    #E50012;
+  --red-dk: #8C000B;
+  --red-gl: rgba(229,0,18,0.12);
+  --bg:     #030303;
+  --s1:     #0A0A0A;
+  --s2:     #111111;
+  --s3:     #181818;
+  --bd:     #1E1E1E;
+  --bd2:    #2A2A2A;
+  --txt:    #ECECEC;
+  --dim:    #666;
+  --muted:  #333;
+  --green:  #22c55e;
+  --orange: #f59e0b;
+  --yellow: #F5C518;
+  --mono:   'Roboto Mono', monospace;
+  --disp:   'Barlow Condensed', sans-serif;
+  --body:   'Barlow', sans-serif;
+  --r:      10px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--body);background:var(--bg);color:var(--txt);min-height:100vh}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:0;opacity:.5}
+
+.topbar{position:relative;z-index:10;background:var(--s1);border-bottom:1px solid var(--bd2);padding:0}
+.topbar-stripe{height:3px;background:repeating-linear-gradient(90deg,var(--red) 0,var(--red) 18px,transparent 18px,transparent 24px)}
+.topbar-inner{display:flex;align-items:center;gap:16px;padding:14px 24px}
+.topbar-icon{width:44px;height:44px;background:var(--red);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;flex-shrink:0;box-shadow:0 4px 16px rgba(229,0,18,.4)}
+.topbar-title h1{font-family:var(--disp);font-size:22px;font-weight:800;letter-spacing:1px;text-transform:uppercase;line-height:1}
+.topbar-title p{font-family:var(--mono);font-size:9px;color:var(--dim);margin-top:4px;letter-spacing:2px;text-transform:uppercase}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.badge{display:inline-flex;align-items:center;gap:5px;background:var(--red-gl);border:1px solid var(--red-dk);border-radius:4px;padding:4px 9px;font-family:var(--mono);font-size:9px;color:#FF6070;letter-spacing:1px}
+
+.main{position:relative;z-index:1;padding:24px;max-width:1400px;margin:auto}
+
+.upload-zone{border:2px dashed var(--bd2);border-radius:var(--r);padding:48px 32px;text-align:center;cursor:pointer;transition:all .25s;background:var(--s1);position:relative}
+.upload-zone.drag{border-color:var(--red);background:var(--red-gl)}
+.upload-zone:hover{border-color:#444;background:var(--s2)}
+.upload-zone i.main-icon{font-size:40px;color:var(--dim);margin-bottom:16px;display:block}
+.upload-zone h2{font-family:var(--disp);font-size:22px;font-weight:700;letter-spacing:1px;margin-bottom:8px}
+.upload-zone p{font-size:13px;color:var(--dim);margin-bottom:20px}
+.upload-btn{display:inline-flex;align-items:center;gap:8px;background:var(--red);color:#fff;border:none;border-radius:7px;padding:11px 24px;font-family:var(--disp);font-size:15px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;cursor:pointer;transition:all .2s}
+.upload-btn:hover{background:#C0000F;transform:translateY(-1px)}
+#fileInput{display:none}
+
+.file-queue{margin-top:16px;display:flex;flex-direction:column;gap:6px}
+.file-item{display:flex;align-items:center;gap:10px;background:var(--s2);border:1px solid var(--bd);border-radius:7px;padding:10px 14px}
+.file-item .fi-icon{color:var(--red);font-size:14px}
+.file-name{flex:1;font-family:var(--mono);font-size:11px;color:#ccc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-status{font-family:var(--mono);font-size:10px;padding:3px 10px;border-radius:20px;white-space:nowrap}
+.fs-ok{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.25)}
+.fs-err{background:var(--red-gl);color:#f87171;border:1px solid rgba(229,0,18,.3)}
+.fs-proc{background:rgba(245,158,11,.1);color:var(--orange);border:1px solid rgba(245,158,11,.25)}
+.file-del{background:none;border:none;color:var(--dim);cursor:pointer;font-size:12px;padding:2px 6px;border-radius:4px;transition:color .15s}
+.file-del:hover{color:var(--red)}
+
+.btn-analisar{width:100%;margin-top:14px;background:var(--red);color:#fff;border:none;border-radius:8px;padding:16px;font-family:var(--disp);font-size:18px;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;transition:all .2s;position:relative;overflow:hidden}
+.btn-analisar:hover{background:#C0000F;box-shadow:0 6px 24px rgba(229,0,18,.35);transform:translateY(-1px)}
+.btn-analisar:disabled{opacity:.4;cursor:not-allowed;transform:none}
+
+.prog-wrap{height:3px;background:var(--bd2);border-radius:2px;overflow:hidden;margin-top:10px;display:none}
+.prog-fill{height:100%;background:var(--red);border-radius:2px;transition:width .3s}
+
+#dashboard{display:none;margin-top:28px}
+
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}
+.score-card{background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r);padding:18px 20px;position:relative;overflow:hidden}
+.score-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--card-clr,var(--red))}
+.sc-label{font-family:var(--mono);font-size:9px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+.sc-val{font-family:var(--disp);font-size:36px;font-weight:900;line-height:1;letter-spacing:-1px}
+.sc-sub{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:6px}
+.sc-bar{height:3px;background:var(--bd2);border-radius:2px;margin-top:10px;overflow:hidden}
+.sc-bar-fill{height:100%;border-radius:2px;transition:width .8s ease}
+
+.sec-title{font-family:var(--disp);font-size:16px;font-weight:800;letter-spacing:3px;text-transform:uppercase;color:var(--txt);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.sec-title::before{content:'';width:3px;height:18px;background:var(--red);border-radius:2px;flex-shrink:0}
+
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.chart-box{background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r);padding:20px}
+.chart-box h3{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;margin-bottom:16px}
+.chart-wrap{position:relative;height:220px}
+
+.rel-table-wrap{background:var(--s1);border:1px solid var(--bd2);border-radius:var(--r);overflow:auto;margin-bottom:20px}
+.rel-table{width:100%;border-collapse:collapse;min-width:800px}
+.rel-table th{font-family:var(--mono);font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);padding:11px 16px;text-align:left;border-bottom:1px solid var(--bd2);background:var(--s2);white-space:nowrap}
+.rel-table td{padding:11px 16px;border-bottom:1px solid var(--bd);font-size:13px;vertical-align:middle}
+.rel-table tr:last-child td{border-bottom:none}
+.rel-table tr:hover td{background:rgba(255,255,255,.02)}
+.pct-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-family:var(--mono);font-size:11px;font-weight:600}
+.pct-ok{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.pct-med{background:rgba(245,158,11,.1);color:var(--orange);border:1px solid rgba(245,158,11,.2)}
+.pct-bad{background:var(--red-gl);color:#f87171;border:1px solid rgba(229,0,18,.25)}
+.stars-mini{color:var(--yellow);font-size:11px}
+
+.nc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:20px}
+.nc-item{background:var(--s1);border:1px solid var(--bd2);border-radius:8px;padding:14px 16px;display:flex;align-items:flex-start;gap:12px}
+.nc-count{font-family:var(--disp);font-size:28px;font-weight:900;color:var(--red);line-height:1;min-width:32px}
+.nc-label{font-size:11px;color:#ccc;line-height:1.45;text-transform:uppercase;letter-spacing:.5px}
+.nc-bar{height:3px;background:var(--bd2);border-radius:2px;margin-top:8px;overflow:hidden}
+.nc-bar-fill{height:100%;background:var(--red);border-radius:2px;transition:width .6s ease}
+
+.rank-list{display:flex;flex-direction:column;gap:8px;margin-bottom:20px}
+.rank-item{background:var(--s1);border:1px solid var(--bd2);border-radius:8px;padding:14px 18px;display:flex;align-items:center;gap:14px}
+.rank-pos{font-family:var(--disp);font-size:22px;font-weight:900;color:var(--muted);min-width:28px}
+.rank-pos.p1{color:var(--yellow)}
+.rank-pos.p2{color:#aaa}
+.rank-pos.p3{color:#cd7f32}
+.rank-name{flex:1;font-size:14px;font-weight:600}
+.rank-meta{font-family:var(--mono);font-size:10px;color:var(--dim);margin-top:2px}
+.rank-pct{font-family:var(--disp);font-size:28px;font-weight:900}
+
+.empty-msg{font-family:var(--mono);font-size:11px;color:var(--dim);padding:20px}
+
+.toast{position:fixed;bottom:22px;right:22px;background:var(--s1);border:1px solid var(--bd2);border-left:3px solid var(--red);padding:10px 16px;border-radius:8px;font-size:13px;color:var(--txt);opacity:0;transform:translateY(8px);transition:all .25s;z-index:999;max-width:280px;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+
+@media(max-width:768px){
+  .charts-grid{grid-template-columns:1fr}
+  .main{padding:14px}
+  .topbar-inner{padding:12px 16px}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-stripe"></div>
+  <div class="topbar-inner">
+    <div class="topbar-icon">
+      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="white">
+        <circle cx="12" cy="12" r="11" fill="none" stroke="white" stroke-width="1.2"/>
+        <path d="M12 5.5C10.07 5.5 8.5 7.07 8.5 9v6c0 1.93 1.57 3.5 3.5 3.5s3.5-1.57 3.5-3.5V9c0-1.93-1.57-3.5-3.5-3.5zm.5 5h-1V7h1v3.5z"/>
+      </svg>
+    </div>
+    <div class="topbar-title">
+      <h1>SilverNet Tecnologia</h1>
+      <p>Analisador de Relatórios · Dashboard Comparativo</p>
+    </div>
+    <div class="topbar-right">
+      <span class="badge"><i class="fa-solid fa-circle" style="font-size:6px"></i> ATIVO</span>
+      <span class="badge" style="background:var(--s3);border-color:var(--bd2);color:var(--dim)">v1.0</span>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+
+  <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <i class="fa-solid fa-file-pdf main-icon"></i>
+    <h2>Arraste os Relatórios PDF aqui</h2>
+    <p>Selecione um ou vários PDFs das fichas fiscais para análise comparativa</p>
+    <button class="upload-btn" onclick="event.stopPropagation();document.getElementById('fileInput').click()">
+      <i class="fa-solid fa-folder-open"></i> Selecionar PDFs
+    </button>
+    <input type="file" id="fileInput" accept=".pdf" multiple>
+    <div class="prog-wrap" id="progWrap"><div class="prog-fill" id="progFill"></div></div>
+  </div>
+
+  <div class="file-queue" id="fileQueue"></div>
+
+  <button class="btn-analisar" id="btnAnalisar" disabled onclick="analisarTodos()">
+    <i class="fa-solid fa-chart-line"></i> Analisar Relatórios
+  </button>
+
+  <div id="dashboard">
+
+    <div class="sec-title" style="margin-top:8px"><span>Resumo Geral</span></div>
+    <div class="summary-grid" id="summaryGrid"></div>
+
+    <div class="sec-title"><span>Análise Visual</span></div>
+    <div class="charts-grid">
+      <div class="chart-box">
+        <h3>Conformidade por Relatório (%)</h3>
+        <div class="chart-wrap"><canvas id="chartConf"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <h3>Avaliações por Relatório</h3>
+        <div class="chart-wrap"><canvas id="chartAval"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <h3>Distribuição de Status — todos os itens</h3>
+        <div class="chart-wrap"><canvas id="chartDist"></canvas></div>
+      </div>
+      <div class="chart-box">
+        <h3>Conformidade Média por Técnico (%)</h3>
+        <div class="chart-wrap"><canvas id="chartTec"></canvas></div>
+      </div>
+    </div>
+
+    <div class="sec-title"><span>Todos os Relatórios</span></div>
+    <div class="rel-table-wrap">
+      <table class="rel-table">
+        <thead>
+          <tr>
+            <th>#</th><th>Data</th><th>Cliente</th><th>Técnico</th><th>Fiscal</th>
+            <th>Conformidade</th><th>Nota Empresa</th><th>Nota Suporte</th><th>Nota Técnico</th>
+          </tr>
+        </thead>
+        <tbody id="relBody"></tbody>
+      </table>
+    </div>
+
+    <div class="sec-title"><span>Itens com Mais Não Conformidades</span></div>
+    <div class="nc-grid" id="ncGrid"></div>
+
+    <div class="sec-title"><span>Ranking de Técnicos</span></div>
+    <div class="rank-list" id="rankList"></div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let arquivos = [], relatorios = [], charts = {};
+
+// ── DRAG & DROP ──
+const dropZone  = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+['dragover','dragenter'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dropZone.classList.add('drag'); }));
+['dragleave','dragend'].forEach(ev => dropZone.addEventListener(ev, () => dropZone.classList.remove('drag')));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); e.stopPropagation(); dropZone.classList.remove('drag');
+  adicionarArquivos(Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf'));
+});
+fileInput.addEventListener('change', e => { adicionarArquivos(Array.from(e.target.files)); fileInput.value = ''; });
+
+function adicionarArquivos(files) {
+  files.forEach(f => {
+    if (!arquivos.find(a => a.name === f.name && a.size === f.size)) arquivos.push(f);
+  });
+  renderQueue();
+  document.getElementById('btnAnalisar').disabled = arquivos.length === 0;
+}
+
+function renderQueue() {
+  const q = document.getElementById('fileQueue');
+  q.innerHTML = '';
+  arquivos.forEach((f, i) => {
+    const d = document.createElement('div');
+    d.className = 'file-item';
+    d.innerHTML = `
+      <i class="fa-solid fa-file-pdf fi-icon"></i>
+      <span class="file-name">${f.name}</span>
+      <span class="file-status fs-proc" id="fs-${i}">Aguardando</span>
+      <button class="file-del" onclick="removerArquivo(${i})"><i class="fa-solid fa-xmark"></i></button>`;
+    q.appendChild(d);
+  });
+}
+
+function removerArquivo(i) {
+  arquivos.splice(i, 1);
+  renderQueue();
+  document.getElementById('btnAnalisar').disabled = arquivos.length === 0;
+}
+
+// ── EXTRAIR TEXTO DO PDF ──
+async function extrairTexto(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let texto = '';
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page    = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    texto += content.items.map(i => i.str).join(' ') + '\n';
+  }
+  return texto;
+}
+
+// ── PARSER ──
+function parsear(texto, nome) {
+  const r = {
+    arquivo: nome, cliente:'—', tecnico:'—', fiscal:'—', data:'—',
+    conformidade: null, sim:0, nao:0, na:0,
+    notaEmpresa: null, notaSuporte: null, notaTecnico: null,
+    itensNao: []
+  };
+
+  const lim = s => s ? s.trim().split(/\s{2,}|\n/)[0].trim() : '—';
+
+  const mCli = texto.match(/Cliente[:\s]+(.{3,50}?)(?:Técnico|Fiscal|Data|\n)/);
+  if (mCli) r.cliente = lim(mCli[1]);
+  const mTec = texto.match(/Técnico[:\s]+(.{3,50}?)(?:Fiscal|Data|\n)/);
+  if (mTec) r.tecnico = lim(mTec[1]);
+  const mFis = texto.match(/Fiscal[:\s]+(.{3,50}?)(?:Data|\n)/);
+  if (mFis) r.fiscal  = lim(mFis[1]);
+  const mDat = texto.match(/Data[:\s]+(\d{2}\/\d{2}\/\d{4})/);
+  if (mDat) r.data = mDat[1];
+
+  const mConf = texto.match(/(\d{1,3})\s*%/);
+  if (mConf) r.conformidade = parseInt(mConf[1]);
+
+  const mSim = texto.match(/(\d+)\s*Sim/i);   if (mSim) r.sim = parseInt(mSim[1]);
+  const mNao = texto.match(/(\d+)\s*Não\s*Conforme/i) || texto.match(/(\d+)\s*Não/i);
+  if (mNao) r.nao = parseInt(mNao[1]);
+  const mNa  = texto.match(/(\d+)\s*N\/A/i);  if (mNa)  r.na  = parseInt(mNa[1]);
+
+  // notas — pega os 3 primeiros "X / 10"
+  const notas = [...texto.matchAll(/(\d{1,2})\s*\/\s*10/g)].map(m => parseInt(m[1]));
+  if (notas[0] !== undefined) r.notaEmpresa  = notas[0];
+  if (notas[1] !== undefined) r.notaSuporte  = notas[1];
+  if (notas[2] !== undefined) r.notaTecnico  = notas[2];
+
+  // itens não conformes
+  const itens = [
+    "ACOMODAÇÃO DA FIBRA NA CTO","IDENTIFICAÇÃO DO DROP",
+    "CTO CORRETA CONFORME PROJETO","IDENTIFICAÇÃO DA CTO",
+    "ORGANIZAÇÃO INTERNA DA CTO","TRAJETO DO DROP",
+    "FIXAÇÃO EM FACHADA","ENTRADA DO CABO NA RESIDÊNCIA",
+    "INSTALAÇÃO DO PTO OU ALTA FUSÃO","TESTE WIFI E IPV6",
+    "PARÂMETROS DA FIBRA","CLIENTE ORIENTADO SOBRE WIFI",
+    "ORGANIZAÇÃO GERAL DA INSTALAÇÃO","USO DE EPI PELO TÉCNICO",
+    "REGISTRO FOTOGRÁFICO","QUALIDADE FINAL DA INSTALAÇÃO"
+  ];
+  const up = texto.toUpperCase();
+  itens.forEach(item => {
+    const idx = up.indexOf(item.substring(0, 10));
+    if (idx !== -1) {
+      const trecho = up.substring(idx, idx + item.length + 25);
+      if (/\bNÃO\b|\bNAO\b/.test(trecho)) r.itensNao.push(item);
+    }
+  });
+
+  return r;
+}
+
+// ── ANALISAR ──
+async function analisarTodos() {
+  if (!arquivos.length) return;
+  relatorios = [];
+  const btn  = document.getElementById('btnAnalisar');
+  const prog = document.getElementById('progWrap');
+  const fill = document.getElementById('progFill');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Analisando...';
+  prog.style.display = 'block';
+
+  for (let i = 0; i < arquivos.length; i++) {
+    fill.style.width = Math.round((i / arquivos.length) * 100) + '%';
+    const fsEl = document.getElementById('fs-' + i);
+    if (fsEl) { fsEl.className = 'file-status fs-proc'; fsEl.textContent = 'Lendo...'; }
+    try {
+      const txt = await extrairTexto(arquivos[i]);
+      relatorios.push(parsear(txt, arquivos[i].name));
+      if (fsEl) { fsEl.className = 'file-status fs-ok'; fsEl.textContent = 'OK'; }
+    } catch(e) {
+      if (fsEl) { fsEl.className = 'file-status fs-err'; fsEl.textContent = 'Erro'; }
+      toast('Erro ao ler: ' + arquivos[i].name);
+    }
+  }
+
+  fill.style.width = '100%';
+  setTimeout(() => { prog.style.display = 'none'; fill.style.width = '0%'; }, 700);
+  btn.disabled = false;
+  btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Atualizar Análise';
+
+  if (!relatorios.length) { toast('Nenhum relatório válido encontrado'); return; }
+  renderDashboard();
+  document.getElementById('dashboard').style.display = 'block';
+  document.getElementById('dashboard').scrollIntoView({ behavior:'smooth', block:'start' });
+  toast(relatorios.length + ' relatório(s) analisado(s)!');
+}
+
+// ── DASHBOARD ──
+function renderDashboard() {
+  renderSummary(); renderTabela(); renderNcGrid(); renderRanking(); renderCharts();
+}
+
+function media(arr) { return arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : null; }
+
+function renderSummary() {
+  const comConf  = relatorios.filter(r => r.conformidade !== null);
+  const mConf    = comConf.length ? Math.round(media(comConf.map(r=>r.conformidade))) : null;
+  const mTec     = media(relatorios.map(r=>r.notaTecnico).filter(n=>n!=null));
+  const mEmp     = media(relatorios.map(r=>r.notaEmpresa).filter(n=>n!=null));
+  const totalNao = relatorios.reduce((a,r)=>a+r.nao,0);
+  const totalSim = relatorios.reduce((a,r)=>a+r.sim,0);
+  const clrConf  = mConf===null?'#4FC3F7':mConf>=80?'#22c55e':mConf>=50?'#f59e0b':'#ef4444';
+
+  const cards = [
+    { label:'Relatórios Analisados', val:relatorios.length,                     sub:'arquivos PDF',                          clr:'#4FC3F7', pct:null },
+    { label:'Conformidade Média',    val:mConf!==null?mConf+'%':'—',            sub:totalSim+' conf. · '+totalNao+' n.conf.',clr:clrConf,   pct:mConf },
+    { label:'Nota Média Técnico',    val:mTec!==null?mTec.toFixed(1):'—',       sub:'de 10 possíveis',                       clr:'#F5C518', pct:mTec?mTec*10:null },
+    { label:'Nota Média Empresa',    val:mEmp!==null?mEmp.toFixed(1):'—',       sub:'de 10 possíveis',                       clr:'#a78bfa', pct:mEmp?mEmp*10:null },
+    { label:'Técnicos Avaliados',    val:new Set(relatorios.map(r=>r.tecnico).filter(t=>t!=='—')).size, sub:'distintos', clr:'#fb923c', pct:null },
+  ];
+
+  const g = document.getElementById('summaryGrid');
+  g.innerHTML = '';
+  cards.forEach(c => {
+    const d = document.createElement('div');
+    d.className = 'score-card';
+    d.style.setProperty('--card-clr', c.clr);
+    d.innerHTML = `
+      <div class="sc-label">${c.label}</div>
+      <div class="sc-val" style="color:${c.clr}">${c.val}</div>
+      <div class="sc-sub">${c.sub}</div>
+      ${c.pct!==null?`<div class="sc-bar"><div class="sc-bar-fill" style="width:${Math.min(c.pct,100)}%;background:${c.clr}"></div></div>`:''}`;
+    g.appendChild(d);
+  });
+}
+
+function starsHtml(n, max) {
+  if (n === null) return '<span style="color:var(--muted)">—</span>';
+  const filled = Math.round(n);
+  return '<span class="stars-mini">' + '★'.repeat(filled) + '<span style="opacity:.25">' + '★'.repeat(max-filled) + '</span></span>';
+}
+
+function renderTabela() {
+  const b = document.getElementById('relBody');
+  b.innerHTML = '';
+  relatorios.forEach((r, i) => {
+    const pct = r.conformidade;
+    const cls = pct===null?'':pct>=80?'pct-ok':pct>=50?'pct-med':'pct-bad';
+    const tr  = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="font-family:var(--mono);font-size:10px;color:var(--dim)">${String(i+1).padStart(2,'0')}</td>
+      <td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${r.data}</td>
+      <td style="font-size:12px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.cliente}">${r.cliente}</td>
+      <td style="font-size:12px;font-weight:600;white-space:nowrap">${r.tecnico}</td>
+      <td style="font-size:12px;color:var(--dim);white-space:nowrap">${r.fiscal}</td>
+      <td><span class="pct-badge ${cls}">${pct!==null?pct+'%':'—'}</span></td>
+      <td>${starsHtml(r.notaEmpresa,10)} <span style="font-family:var(--mono);font-size:10px;color:var(--dim)">${r.notaEmpresa??'—'}</span></td>
+      <td>${starsHtml(r.notaSuporte,10)} <span style="font-family:var(--mono);font-size:10px;color:var(--dim)">${r.notaSuporte??'—'}</span></td>
+      <td>${starsHtml(r.notaTecnico,10)} <span style="font-family:var(--mono);font-size:10px;color:var(--dim)">${r.notaTecnico??'—'}</span></td>`;
+    b.appendChild(tr);
+  });
+}
+
+function renderNcGrid() {
+  const cont = {};
+  relatorios.forEach(r => r.itensNao.forEach(it => cont[it] = (cont[it]||0)+1));
+  const ord = Object.entries(cont).sort((a,b)=>b[1]-a[1]);
+  const maxN = ord[0]?.[1] || 1;
+  const g = document.getElementById('ncGrid');
+  g.innerHTML = '';
+  if (!ord.length) { g.innerHTML = '<div class="empty-msg">Nenhum item não conforme detectado.</div>'; return; }
+  ord.slice(0,12).forEach(([item, cnt]) => {
+    const pct = Math.round((cnt/relatorios.length)*100);
+    const d = document.createElement('div');
+    d.className = 'nc-item';
+    d.innerHTML = `
+      <div class="nc-count">${cnt}</div>
+      <div style="flex:1">
+        <div class="nc-label">${item}</div>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--dim);margin-top:4px">${pct}% dos relatórios</div>
+        <div class="nc-bar"><div class="nc-bar-fill" style="width:${(cnt/maxN)*100}%"></div></div>
+      </div>`;
+    g.appendChild(d);
+  });
+}
+
+function renderRanking() {
+  const mapa = {};
+  relatorios.forEach(r => {
+    if (r.tecnico==='—') return;
+    if (!mapa[r.tecnico]) mapa[r.tecnico] = { confs:[], visitas:0 };
+    if (r.conformidade!==null) mapa[r.tecnico].confs.push(r.conformidade);
+    mapa[r.tecnico].visitas++;
+  });
+  const lista = Object.entries(mapa)
+    .map(([nome,d]) => ({ nome, med:d.confs.length?Math.round(media(d.confs)):null, visitas:d.visitas }))
+    .sort((a,b) => (b.med??-1)-(a.med??-1));
+
+  const g = document.getElementById('rankList');
+  g.innerHTML = '';
+  if (!lista.length) { g.innerHTML = '<div class="empty-msg">Nenhum técnico identificado.</div>'; return; }
+  lista.forEach((t,i) => {
+    const pos = i+1;
+    const clr = t.med===null?'var(--dim)':t.med>=80?'var(--green)':t.med>=50?'var(--orange)':'#ef4444';
+    const d   = document.createElement('div');
+    d.className = 'rank-item';
+    d.innerHTML = `
+      <div class="rank-pos ${pos===1?'p1':pos===2?'p2':pos===3?'p3':''}">${pos}°</div>
+      <div style="flex:1">
+        <div class="rank-name">${t.nome}</div>
+        <div class="rank-meta">${t.visitas} visita(s) analisada(s)</div>
+      </div>
+      <div class="rank-pct" style="color:${clr}">${t.med!==null?t.med+'%':'—'}</div>`;
+    g.appendChild(d);
+  });
+}
+
+function renderCharts() {
+  Object.values(charts).forEach(c=>c.destroy()); charts={};
+  const gc = 'rgba(255,255,255,0.05)', tc = '#555';
+  const bf = { family:"'Roboto Mono', monospace", size:10 };
+  const bl = { labels:{ color:'#888', font:bf } };
+  const labels = relatorios.map((r,i) => r.tecnico!=='—' ? r.tecnico.split(' ')[0] : 'R'+(i+1));
+
+  // Conformidade por relatório
+  charts.conf = new Chart(document.getElementById('chartConf'), {
+    type:'bar',
+    data:{ labels, datasets:[{
+      label:'%',
+      data: relatorios.map(r=>r.conformidade??0),
+      backgroundColor: relatorios.map(r => r.conformidade>=80?'rgba(34,197,94,.8)':r.conformidade>=50?'rgba(245,158,11,.8)':'rgba(229,0,18,.8)'),
+      borderRadius:4
+    }]},
+    options:{ responsive:true,maintainAspectRatio:false, plugins:{legend:bl},
+      scales:{ y:{min:0,max:100,grid:{color:gc},ticks:{color:tc,font:bf,callback:v=>v+'%'}}, x:{grid:{color:gc},ticks:{color:tc,font:bf,maxRotation:30}} }}
+  });
+
+  // Avaliações por relatório
+  charts.aval = new Chart(document.getElementById('chartAval'), {
+    type:'line',
+    data:{ labels, datasets:[
+      { label:'Empresa',  data:relatorios.map(r=>r.notaEmpresa), borderColor:'#a78bfa', tension:.3, fill:false, pointRadius:4, pointHoverRadius:6 },
+      { label:'Suporte',  data:relatorios.map(r=>r.notaSuporte), borderColor:'#4FC3F7', tension:.3, fill:false, pointRadius:4, pointHoverRadius:6 },
+      { label:'Técnico',  data:relatorios.map(r=>r.notaTecnico), borderColor:'#F5C518', tension:.3, fill:false, pointRadius:4, pointHoverRadius:6 },
+    ]},
+    options:{ responsive:true,maintainAspectRatio:false, plugins:{legend:bl},
+      scales:{ y:{min:0,max:10,grid:{color:gc},ticks:{color:tc,font:bf}}, x:{grid:{color:gc},ticks:{color:tc,font:bf,maxRotation:30}} }}
+  });
+
+  // Distribuição
+  const tSim=relatorios.reduce((a,r)=>a+r.sim,0);
+  const tNao=relatorios.reduce((a,r)=>a+r.nao,0);
+  const tNa =relatorios.reduce((a,r)=>a+r.na,0);
+  charts.dist = new Chart(document.getElementById('chartDist'), {
+    type:'doughnut',
+    data:{ labels:['Conforme','Não Conforme','N/A'],
+      datasets:[{ data:[tSim,tNao,tNa], backgroundColor:['rgba(34,197,94,.8)','rgba(229,0,18,.8)','rgba(100,100,100,.5)'], borderWidth:0 }]},
+    options:{ responsive:true,maintainAspectRatio:false, cutout:'65%',
+      plugins:{ legend:{...bl,position:'bottom'} }}
+  });
+
+  // Por técnico
+  const mt={};
+  relatorios.forEach(r=>{ if(r.tecnico==='—'||r.conformidade===null)return; if(!mt[r.tecnico])mt[r.tecnico]=[]; mt[r.tecnico].push(r.conformidade); });
+  const tNomes  = Object.keys(mt).map(n=>n.split(' ')[0]);
+  const tMedias = Object.values(mt).map(arr=>Math.round(media(arr)));
+  charts.tec = new Chart(document.getElementById('chartTec'), {
+    type:'bar',
+    data:{ labels:tNomes, datasets:[{
+      label:'Média %', data:tMedias, borderRadius:4,
+      backgroundColor:tMedias.map(m=>m>=80?'rgba(34,197,94,.8)':m>=50?'rgba(245,158,11,.8)':'rgba(229,0,18,.8)')
+    }]},
+    options:{ responsive:true,maintainAspectRatio:false, plugins:{legend:bl},
+      scales:{ y:{min:0,max:100,grid:{color:gc},ticks:{color:tc,font:bf,callback:v=>v+'%'}}, x:{grid:{color:gc},ticks:{color:tc,font:bf,maxRotation:30}} }}
+  });
+}
+
+function toast(msg) {
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),3200);
+}
+</script>
+</body>
+</html>
